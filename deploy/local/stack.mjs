@@ -19,8 +19,9 @@ import { createQueue, sqs } from '../shared/queue.mjs';
 import { generateKeyPair } from '../shared/tokens.mjs';
 import { fakeOpenAI } from './fake-openai.mjs';
 import { fakeSqs } from './fake-sqs.mjs';
+import { studentBridge } from './student-bridge.mjs';
 
-const up = (server, port = 0) => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve(server.address().port)); });
+const up = (server, port = 0, host = '127.0.0.1') => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => resolve(server.address().port)); });
 const down = server => new Promise(resolve => { server.closeAllConnections?.(); server.close(() => resolve()); });
 
 export async function startStack({ providerKey = process.env.OPENAI_API_KEY, studentKey = 'local-student-key-0123456789abcdef', publicPort = 0, env = {}, courseTools, papersSearch, registryEdit, version = 'local' } = {}) {
@@ -43,8 +44,11 @@ export async function startStack({ providerKey = process.env.OPENAI_API_KEY, stu
   process.env.SQS_ENDPOINT = `http://127.0.0.1:${sqsPort}`;
   const queue = sqs(); const resultsQueueUrl = await createQueue(queue, 'tutor-results');
 
+  // No provider key: MODEL_BRIDGE=student uses the class's shared student key for real answers and judging
+  // (see student-bridge.mjs); otherwise a scripted stand-in.
   let provider = null, baseUrl;
-  if (!providerKey) { provider = fakeOpenAI(); baseUrl = `http://127.0.0.1:${await up(provider)}`; closers.push(() => down(provider)); }
+  const bridge = !providerKey && process.env.MODEL_BRIDGE === 'student';
+  if (!providerKey) { provider = bridge ? studentBridge() : fakeOpenAI(); baseUrl = `http://127.0.0.1:${await up(provider)}`; closers.push(() => down(provider)); }
 
   const cards = JSON.parse(fs.readFileSync(new URL('../../samples/sanitized-source-cards.json', import.meta.url), 'utf8'));
   const saveNote = async ({ studentId, title, body }) => (await pool.query('INSERT INTO notes (student_id, title, body) VALUES ($1,$2,$3) RETURNING id', [studentId, title, body])).rows[0].id;
@@ -70,12 +74,12 @@ export async function startStack({ providerKey = process.env.OPENAI_API_KEY, stu
   const internalPort = await up(gateway.internalServer);
   // What an agent container is told about the world (see launcher.mjs: it gets nothing else).
   Object.assign(process.env, { SERVER_INTERNAL_URL: `http://127.0.0.1:${internalPort}`, LLM_GATEWAY_URL: `http://127.0.0.1:${llmPort}`, MCP_GATEWAY_URL: `http://127.0.0.1:${mcpPort}`, RESULTS_QUEUE_URL: resultsQueueUrl, APP_VERSION: version });
-  const port = await up(gateway.publicServer, publicPort);
+  const port = await up(gateway.publicServer, publicPort, process.env.PUBLIC_HOST ?? '127.0.0.1');   // 0.0.0.0 inside Docker
   gateway.start();
   closers.push(async () => { await gateway.stop(); launcher.stopAll(); await down(gateway.publicServer); await down(gateway.internalServer); });
 
   return {
-    url: `http://127.0.0.1:${port}`, studentKey, pool, gateway, launcher, provider, sts, serverUrls, sqsServer, llmUrl: `http://127.0.0.1:${llmPort}`, mcpUrl: `http://127.0.0.1:${mcpPort}`, usingFakeProvider: !providerKey,
+    url: `http://127.0.0.1:${port}`, studentKey, pool, gateway, launcher, provider, sts, serverUrls, sqsServer, llmUrl: `http://127.0.0.1:${llmPort}`, mcpUrl: `http://127.0.0.1:${mcpPort}`, usingFakeProvider: !providerKey && !bridge, usingStudentBridge: bridge,
     async stop() { for (const close of closers.reverse()) await Promise.race([Promise.resolve().then(close).catch(() => {}), new Promise(r => setTimeout(r, 5000))]); },
   };
 }

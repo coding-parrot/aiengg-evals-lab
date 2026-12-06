@@ -1,0 +1,27 @@
+# Local deployment of the tutor in Docker. `npm run docker:dev` (deploy/local/dev-loop.mjs) rebuilds and
+# restarts it whenever you change the code or prompt, then runs the evals. Port 8080 is bound to this
+# machine only.
+name: aiengg-tutor-local
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+    tmpfs: [/var/lib/postgresql/data]
+  tutor:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://postgres:local@db:5432/postgres
+      APP_VERSION: ${APP_VERSION:-local}
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      # Your saved classroom connection (shared student key + email). Read-only; git- and docker-ignored.
+      - ../../config/student.connection.local.json:/app/config/student.connection.local.json:ro
