@@ -2,6 +2,8 @@
 
 The public endpoint is already configured. Use the repository through Claude, Codex or your IDE. No browser or profile setup.
 
+To run your own student tutor in Docker and automatically evaluate local changes before serving them, see [Local Docker development](LOCAL-DOCKER.md). It uses the same student key for hosted generation and Decisions evaluations.
+
 ## 0 · Try the already packaged tutor
 
 > Read AGENTS.md and references/tool-contract.md. Run node tools/lab.mjs doctor. If needed, connect using the shared student key with hidden terminal input or a private key file. Run three tutor questions using node tools/lab.mjs ask and show the actual answers, retrieved resources and saved traces. Do not change v0, add guardrails or run evaluators. Stop here.

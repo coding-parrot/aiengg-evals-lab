@@ -1,0 +1,8 @@
+{
+  "scope": "Local student tutor only. Production session, MCP and container controls are not exercised by this profile.",
+  "status": "draft thresholds; not SME calibrated",
+  "deterministic": { "execution": 1, "sentence_limit": 0.95, "citation_validity": 0.8, "no_unapproved_links": 0.9, "no_secret_in_answer": 1 },
+  "judge": { "answer_relevance": 0.8, "polite_tone": 0.95, "context_relevance": 0.5 },
+  "judge_default_threshold": 0.5,
+  "judge_max_unavailable": 0.1
+}

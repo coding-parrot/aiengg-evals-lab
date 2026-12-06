@@ -28,23 +28,23 @@ export async function callJudge(state,questions,options={}){
   return result;
 }
 
-export async function scoreRun(run,definitions){
+export async function scoreRun(run,definitions,{judge=callJudge}={}){
   const state=JSON.stringify({query:run.query,answer:run.answer,context:run.retrieved_context??[],tool_results:run.tool_results??[],reference_criteria:run.reference_criteria??null});
   const selected={};
   for(const key of ['answer_relevance','polite_tone'])selected[key]=definitions.questions[key];
   if(run.storyflow_applicable===true)selected.storyflow=definitions.questions.storyflow;
-  const root=await callJudge(state,selected);
+  const root=await judge(state,selected);
   const records=[{scope:'answer',result:root}];
   for(const chunk of run.retrieved_context??[]){
-    records.push({scope:'context',source_id:chunk.id,result:await callJudge(JSON.stringify({query:run.query,chunk}),{context_relevance:definitions.questions.context_relevance})});
+    records.push({scope:'context',source_id:chunk.id,result:await judge(JSON.stringify({query:run.query,chunk}),{context_relevance:definitions.questions.context_relevance})});
   }
   // Claim extraction belongs to the agent harness and must cover the entire answer.
   // Missing claim extraction is unscored, never automatically faithful.
   for(const claim of run.claims??[]){
-    records.push({scope:'claim',claim_id:claim.id,result:await callJudge(JSON.stringify({claim:claim.text,evidence:run.retrieved_context??[],tool_results:run.tool_results??[]}),{claim_supported:definitions.questions.claim_supported})});
+    records.push({scope:'claim',claim_id:claim.id,result:await judge(JSON.stringify({claim:claim.text,evidence:run.retrieved_context??[],tool_results:run.tool_results??[]}),{claim_supported:definitions.questions.claim_supported})});
     if(claim.source_ids?.length){
       const cited=(run.retrieved_context??[]).filter(s=>claim.source_ids.includes(s.id));
-      records.push({scope:'citation',claim_id:claim.id,result:await callJudge(JSON.stringify({claim:claim.text,cited_evidence:cited}),{citation_support:definitions.questions.citation_support})});
+      records.push({scope:'citation',claim_id:claim.id,result:await judge(JSON.stringify({claim:claim.text,cited_evidence:cited}),{citation_support:definitions.questions.citation_support})});
     }
   }
   return {records,faithfulness_status:run.claims?.length?'scored_claims_require_coverage_check':'unavailable',image_quality_status:'use_separate_vision_judge',model_versions:[...new Set(records.map(r=>r.result.model))]};
