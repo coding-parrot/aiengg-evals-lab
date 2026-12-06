@@ -100,6 +100,16 @@ try{
     console.log('\nCheckpoint 0 complete. Three answers and traces saved. Review them before starting checkpoint 1.');
   }else if(command==='ask'){
     if(!args.length)throw new Error('Usage: node tools/lab.mjs ask "Your question"');
-    await runQuestion(args.join(' '));
+    const promptFile=process.env.COHORT_PROMPT_FILE;
+    const customPrompt=promptFile?await fs.readFile(new URL('../'+promptFile,import.meta.url),'utf8'):null;
+    const payload={query:args.join(' ')};
+    if(customPrompt!==null)payload.system_prompt=customPrompt;
+    const result=await cohortCall('/api/bot',payload);
+    const dir=new URL('../artifacts/checkpoint-0/',import.meta.url);await fs.mkdir(dir,{recursive:true});
+    const filename=new Date().toISOString().replaceAll(':','-')+'.json';
+    await fs.writeFile(new URL(filename,dir),JSON.stringify(result,null,2)+'\n');
+    console.log(result.answer);
+    showEvidence(result);
+    console.log('\nSaved actual trace: artifacts/checkpoint-0/'+filename);
   }else console.log('Commands: connect [--email YOU@EXAMPLE.COM] [--url LAB_URL] [--key-file PATH] [--new-key], doctor, checkpoint-0, ask "Question". Run from the repo root. No browser or provider API key needed.');
 }catch(error){console.error(error.message);process.exitCode=1;}
